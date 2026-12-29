@@ -4,11 +4,12 @@
 we start this project 
 ![Panel members](WIN_20261227_23_46_12_Pro.jpg)
 Hold a key, tell PIKO what to do, and it operates your computer. The brain is Qwen 3.5 4B
-running on your own machine through Ollama. Groq and Gemini are optional.
+running on your own machine through llama.cpp. Groq and Gemini are optional.
 
 ## Install
 1. Install **Python 3.10 or newer** (tick "Add Python to PATH").
-2. Install the latest **Ollama** from https://ollama.com/download (not needed for cloud-only use)
+2. **llama.cpp** runs the local model. `setup.bat` offers to install it (`winget install llama.cpp`), or
+   extract a Windows release zip into `PIKO\bin` (not needed for cloud-only use)
 3. Unzip, double-click `setup.bat`, then `run.bat`.
 
 Setup downloads the model (a few GB) into `PIKO\model`. After that, local mode works offline.
@@ -31,7 +32,7 @@ allowed, extra instructions and app nicknames.
 ## Old or slow laptop
 Settings > Cloud keys: paste a Groq or Gemini key, then Model > Brain to use. In cloud mode your
 requests and tool results (file text, screenshots) are sent to that company.
-To stay local, try a smaller model such as `qwen3.5:2b`.
+To stay local, try a smaller model such as `unsloth/Qwen3.5-2B-GGUF:Q4_K_M`.
 
 ## Safety - please read
 - Default mode `ask` confirms commands, deletes, moves, overwrites and risky shortcuts.
@@ -49,8 +50,8 @@ clicking by screen position is unreliable. Windows running "as administrator" ig
     piko/agent.py            think-act-observe loop
     piko/tools.py            what PIKO can do
     piko/safety.py           confirmation and block rules
-    piko/llm.py              Ollama, Groq, Gemini
-    piko/ollama_server.py    private server using model/
+    piko/llm.py              llama.cpp, Groq, Gemini
+    piko/llama_server.py     starts llama-server using model/
     piko/hotkey.py           hold-to-wake
     piko/app.py              main window
     piko/settings_window.py  settings

@@ -16,7 +16,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-from . import config
+from . import apps, config
 
 WINDOWS = os.name == "nt"
 REGISTRY = {}
@@ -116,8 +116,10 @@ def open_app(ctx, name):
         os.startfile(str(path))
     elif not WINDOWS:
         raise RuntimeError("Opening apps by name works on Windows only.")
+    elif found := apps.launch(target):
+        target = found
     else:
-        pg = _gui()                 # Start menu search understands "chrome" or "word"
+        pg = _gui()                 # last resort: Start menu search
         pg.press("win")
         time.sleep(0.8)
         _type(target)

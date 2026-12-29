@@ -1,4 +1,4 @@
-"""Runs without a real model: a fake Ollama server scripts the replies."""
+"""Runs without a real model: a fake model server scripts the replies."""
 import json
 import os
 import tempfile
@@ -11,7 +11,7 @@ from pathlib import Path
 TMP = tempfile.mkdtemp()
 os.environ["PIKO_DATA_DIR"] = str(Path(TMP) / "data")
 
-from piko import agent, config, hotkey, safety  # noqa: E402
+from piko import agent, apps, config, demo, hotkey, safety  # noqa: E402
 
 REPLIES, REQUESTS = [], []
 
@@ -25,11 +25,11 @@ class Fake(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        self._send({"version": "test"})
+        self._send({"status": "ok"})
 
     def do_POST(self):
         REQUESTS.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
-        self._send({"message": REPLIES.pop(0)})
+        self._send({"choices": [{"message": REPLIES.pop(0)}]})
 
     def log_message(self, *a):
         pass
@@ -37,7 +37,7 @@ class Fake(BaseHTTPRequestHandler):
 
 def call(name, **args):
     return {"role": "assistant", "content": "",
-            "tool_calls": [{"function": {"name": name, "arguments": args}}]}
+            "tool_calls": [{"id": "1", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}
 
 
 DONE = {"role": "assistant", "content": "done"}
@@ -70,7 +70,7 @@ class AgentTests(unittest.TestCase):
         REPLIES.clear()
         REQUESTS.clear()
         self.cfg = config.load()
-        self.cfg["ollama_url"] = f"http://127.0.0.1:{self.server.server_port}"
+        self.cfg["server_url"] = f"http://127.0.0.1:{self.server.server_port}"
 
     def run_agent(self, *replies, allow=False):
         REPLIES.extend(replies)
@@ -122,6 +122,32 @@ class AgentTests(unittest.TestCase):
         self.cfg["max_steps"] = 2
         answer, _ = self.run_agent(call("wait", seconds=0), call("wait", seconds=0))
         self.assertIn("step limit", answer)
+
+
+class DemoTests(unittest.TestCase):
+    def test_demo_runs_a_command_without_a_model(self):
+        cfg = dict(config.load(), provider="demo")
+        path = Path(TMP) / "demo.txt"
+        bot = agent.Agent(cfg, Quiet())
+        bot.run(f"write {path} : hello")
+        self.assertEqual(path.read_text(), "hello")
+        self.assertIn("hello", bot.run(f"read {path}"))
+        self.assertIn("Demo commands", bot.run("help"))
+
+
+class AppTests(unittest.TestCase):
+    def test_demo_maps_sites_and_apps(self):
+        def first(text):
+            call = demo.Demo().chat([{"role": "user", "content": text}])[1][0]
+            return call["name"], list(call["args"].values())[0]
+        self.assertEqual(first("open youtube"), ("open_url", "youtube.com"))
+        self.assertEqual(first("please open Chrome"), ("open_app", "Chrome"))
+
+    def test_app_name_matching(self):
+        found = {"Google Chrome": "a", "Uninstall Zoom": "b", "WhatsApp": "c"}
+        self.assertEqual(apps.best_match("chrome", found), "Google Chrome")
+        self.assertEqual(apps.best_match("whatsapp", found), "WhatsApp")
+        self.assertIsNone(apps.best_match("zoom", found))
 
 
 class UnitTests(unittest.TestCase):

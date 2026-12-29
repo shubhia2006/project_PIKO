@@ -4,17 +4,17 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from . import config, hotkey, llm, ollama_server, tools
+from . import config, hotkey, llm, llama_server, tools
 
 # (key, label, kind, extra)
 TABS = {
     "Model": [
         ("provider", "Brain to use", "choice", ["local", "groq", "gemini"]),
-        ("local_model", "Local model name", "text", None),
+        ("local_model", "Local model (name or .gguf)", "text", None),
         ("model_dir", "Model folder", "folder", None),
-        ("manage_ollama", "PIKO starts its own Ollama", "bool", None),
-        ("ollama_url", "Ollama address", "text", None),
-        ("ollama_binary", "ollama.exe (blank = auto)", "file", None),
+        ("manage_server", "PIKO starts the model server", "bool", None),
+        ("server_url", "Model server address", "text", None),
+        ("llama_binary", "llama-server.exe (blank = auto)", "file", None),
         ("context_size", "Context size (tokens)", "int", (2048, 65536)),
         ("temperature", "Temperature", "float", (0.0, 1.5)),
         ("thinking", "Thinking mode (slower)", "bool", None),
@@ -195,7 +195,7 @@ class SettingsWindow(tk.Toplevel):
         threading.Thread(target=work, daemon=True).start()
 
     def _download(self, cfg):
-        ollama_server.pull(cfg, lambda m: self.events.put(("status", m)))
+        llama_server.ensure_running(cfg, lambda m: self.events.put(("status", m)))
         self.events.put(("status", f"Model ready in {config.model_path(cfg)}"))
 
     def _test(self, cfg):

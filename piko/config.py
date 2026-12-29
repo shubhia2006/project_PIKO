@@ -11,11 +11,11 @@ CONFIG_PATH = DATA_DIR / "config.json"
 DEFAULTS = {
     # model
     "provider": "local",            # local | groq | gemini
-    "local_model": "qwen3.5:4b",
+    "local_model": "bartowski/Qwen_Qwen3.5-4B-GGUF:Q4_K_M",  # or a .gguf file
     "model_dir": "model",           # relative paths are inside the PIKO folder
-    "manage_ollama": True,          # start PIKO's own Ollama server using model_dir
-    "ollama_url": "http://127.0.0.1:11435",
-    "ollama_binary": "",            # empty = find automatically
+    "manage_server": True,          # start llama-server using model_dir
+    "server_url": "http://127.0.0.1:11435",
+    "llama_binary": "",             # empty = find automatically
     "context_size": 8192,
     "temperature": 0.2,
     "thinking": False,
@@ -55,6 +55,11 @@ def load():
             cfg.update({k: v for k, v in saved.items() if k in DEFAULTS})
         except (ValueError, OSError) as exc:
             print(f"PIKO: could not read settings ({exc}); using defaults.")
+    model = cfg["local_model"]      # old Ollama names such as "qwen3.5:4b" no longer work
+    if "/" not in model and not model.lower().endswith(".gguf"):
+        cfg["local_model"] = DEFAULTS["local_model"]
+    if cfg["provider"] == "demo":   # demo lasts for one run only
+        cfg["provider"] = "local"
     return cfg
 
 

@@ -1,9 +1,9 @@
-"""Chat backends: local Ollama, Groq, Gemini. Standard library only."""
+"""Chat backends: local llama.cpp, Groq, Gemini. Standard library only."""
 import json
 import urllib.error
 import urllib.request
 
-from . import config, ollama_server
+from . import config, demo, llama_server
 
 CLOUD_URLS = {
     "groq": "https://api.groq.com/openai/v1/chat/completions",
@@ -38,39 +38,6 @@ def parse_args(raw):
         return {}
 
 
-class Ollama:
-    name = "local"
-
-    def __init__(self, cfg):
-        self.cfg = cfg
-
-    def chat(self, messages, tools=None):
-        try:
-            ollama_server.ensure_running(self.cfg)
-        except RuntimeError as exc:
-            raise LLMError(str(exc)) from None
-        body = {"model": self.cfg["local_model"], "messages": messages, "stream": False,
-                "think": bool(self.cfg["thinking"]), "keep_alive": self.cfg["keep_alive"],
-                "options": {"num_ctx": int(self.cfg["context_size"]),
-                            "temperature": float(self.cfg["temperature"])}}
-        if tools:
-            body["tools"] = tools
-        msg = post_json(self.cfg["ollama_url"].rstrip("/") + "/api/chat", body).get("message", {})
-        calls = [{"id": str(i), "name": c["function"]["name"],
-                  "args": parse_args(c["function"].get("arguments"))}
-                 for i, c in enumerate(msg.get("tool_calls") or [])]
-        raw = {"role": "assistant", "content": msg.get("content", "")}
-        if msg.get("tool_calls"):
-            raw["tool_calls"] = msg["tool_calls"]
-        return (msg.get("content") or "").strip(), calls, raw
-
-    def tool_result(self, call, text):
-        return {"role": "tool", "tool_name": call["name"], "content": text}
-
-    def see(self, prompt, png_b64):
-        return self.chat([{"role": "user", "content": prompt, "images": [png_b64]}])[0]
-
-
 class Cloud:
     """Groq and Gemini both speak the OpenAI chat format."""
 
@@ -81,11 +48,15 @@ class Cloud:
         key = config.api_key(self.cfg, self.name)
         if not key:
             raise LLMError(f"No {self.name} API key. Add it in Settings > Cloud keys.")
-        body = {"model": self.cfg[f"{self.name}_model"], "messages": messages,
+        return self._send(CLOUD_URLS[self.name], messages, tools, self.cfg[f"{self.name}_model"],
+                          {"Authorization": f"Bearer {key}"}, 120)
+
+    def _send(self, url, messages, tools, model, headers, timeout):
+        body = {"model": model, "messages": messages,
                 "temperature": float(self.cfg["temperature"])}
         if tools:
             body["tools"] = tools
-        data = post_json(CLOUD_URLS[self.name], body, {"Authorization": f"Bearer {key}"}, 120)
+        data = post_json(url, body, headers, timeout)
         try:
             msg = data["choices"][0]["message"]
         except (KeyError, IndexError):
@@ -109,6 +80,24 @@ class Cloud:
             {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{png_b64}"}}]}])[0]
 
 
+class Local(Cloud):
+    """llama-server also speaks the OpenAI chat format, on this PC."""
+    name = "local"
+
+    def __init__(self, cfg):
+        self.cfg = cfg
+
+    def chat(self, messages, tools=None):
+        try:
+            llama_server.ensure_running(self.cfg)
+        except RuntimeError as exc:
+            raise LLMError(str(exc)) from None
+        url = self.cfg["server_url"].rstrip("/") + "/v1/chat/completions"
+        return self._send(url, messages, tools, self.cfg["local_model"], {}, 600)
+
+
 def make(cfg, provider=None):
     provider = provider or cfg["provider"]
-    return Ollama(cfg) if provider == "local" else Cloud(cfg, provider)
+    if provider == "demo":
+        return demo.Demo()
+    return Local(cfg) if provider == "local" else Cloud(cfg, provider)

@@ -5,7 +5,7 @@ import time
 import tkinter as tk
 from tkinter import ttk
 
-from . import agent, config, hotkey, ollama_server, voice
+from . import agent, config, hotkey, llama_server, voice
 from .settings_window import SettingsWindow
 
 BG, PANEL, FG, MUTED, ACCENT = "#10141c", "#1a2130", "#e6edf3", "#8b98a9", "#4cc2ff"
@@ -42,8 +42,8 @@ class ConfirmDialog(tk.Toplevel):
 
 
 class App(agent.UI):
-    def __init__(self):
-        self.cfg = config.load()
+    def __init__(self, cfg=None):
+        self.cfg = cfg or config.load()
         self.events = queue.Queue()
         self.agent = agent.Agent(self.cfg, self)
         self.busy, self.settings, self.keys, self.dialog = False, None, None, None
@@ -85,7 +85,8 @@ class App(agent.UI):
 
     def _ready_text(self):
         provider = self.cfg["provider"]
-        brain = self.cfg["local_model"] if provider == "local" else f"{provider} (cloud)"
+        brain = {"local": self.cfg["local_model"], "demo": "DEMO (type help)"}.get(
+            provider, f"{provider} (cloud)")
         return f"Ready  |  {brain}  |  hold {self.cfg['hotkey']} for {self.cfg['hold_seconds']}s"
 
     def _start_hotkey(self):
@@ -179,7 +180,7 @@ class App(agent.UI):
     def _saved(self, new):
         self.cfg.clear()
         self.cfg.update(new)
-        ollama_server.stop()        # restart with the new folder or address
+        llama_server.stop()        # restart with the new folder or address
         self._start_hotkey()
 
     def _poll(self):
@@ -219,7 +220,7 @@ class App(agent.UI):
         self.agent.cancel.set()
         if self.keys:
             self.keys.stop()
-        ollama_server.stop()
+        llama_server.stop()
         self.root.destroy()
 
     def run(self):
